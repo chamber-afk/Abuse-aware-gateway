@@ -1,0 +1,32 @@
+Request arrives
+      │
+      ▼
+extractClient.js
+  → writes:  req.clientIp
+             req.apiKey
+             req.userAgent
+             req.requestTime
+      │
+      ▼
+riskCheck.js
+  → reads:   req.clientIp
+  → reads:   Redis (via LRU cache) for risk score
+  → writes:  req.riskScore        ← e.g. 45
+             req.riskTier         ← e.g. "suspicious"
+             req.adaptiveLimits   ← e.g. { burstMax: 10, windowMax: 30, ... }
+      │
+      ▼
+tokenBucket.js
+  → reads:   req.clientIp          (for Redis key)
+             req.adaptiveLimits.burstMax     (overrides factory default)
+             req.adaptiveLimits.refillRate   (overrides factory default)
+  → reads/writes: Redis (Lua script, atomic)
+      │
+      ▼
+slidingWindow.js
+  → reads:   req.clientIp          (for Redis key)
+             req.adaptiveLimits.windowMax    (overrides factory default)
+  → reads/writes: Redis (Lua script, atomic)
+      │
+      ▼
+Route handler   (/products, /login, /cart)
