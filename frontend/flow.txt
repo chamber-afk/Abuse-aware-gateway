@@ -1,0 +1,10 @@
+Login screen 
+Logged in
+Button is Pressed: The handleLogin function is triggered, which calls the login(username, password) function inside useAuthStore.
+Backend Responds: The store talks to your backend. If the password is correct, the backend sends back a JWT token.
+State Updates: useAuthStore saves that token into its global memory.
+AppNavigator Reacts: Because your AppNavigator.js file is "listening" to useAuthStore, it immediately notices that the token is no longer null.
+   // 1. The Navigator constantly watches the token
+   // 2. If there is NO token, ONLY the Login screen exists in the app
+   // 3. If there IS a token, the Login screen vanishes, and the Dashboard appears
+
