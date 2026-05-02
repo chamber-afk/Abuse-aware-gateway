@@ -21,7 +21,7 @@ function createLogger(decision = DECISIONS.ALLOW) {
 
         method: req.method,
 
-        endpoint: req.originalUrl.split("?")[0], 
+        endpoint: req.originalUrl,
 
         decision: isBlocked ? DECISIONS.BLOCK : decision,
         reason: body?.reason || null,

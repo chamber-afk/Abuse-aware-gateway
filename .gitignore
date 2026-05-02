@@ -1,0 +1,12 @@
+# Root ignored files
+.DS_Store
+working.txt
+.env
+
+# Node
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Mac
+.DS_Store

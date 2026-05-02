@@ -1,144 +1,112 @@
 # Abuse-Aware API Gateway
 
-An intelligent API gateway built with Node.js that protects backend services
-from abuse using adaptive rate limiting, real-time risk scoring, and a
-Kafka-based event streaming pipeline.
+An intelligent, full-stack application consisting of a robust Node.js API gateway and a modern React Native dashboard. The system protects backend services from abuse using adaptive rate limiting, real-time risk scoring, a Kafka-based event streaming pipeline, and provides an interactive "Attacker Studio" frontend to visualize these defenses in real-time.
 
-## Architecture
+## 🏗️ Architecture & Stack
 
-Client → API Gateway → Fake Product API
-↓
-Kafka topic (gateway-access-logs)
-↓
-Risk Engine (Kafka consumer)
-↓
-Redis (risk scores)
-↑
-Gateway reads scores → adapts limits
+### Backend (Node.js / Express)
+- **Cache/State:** Redis (rate limiting, risk scores, hard blocks)
+- **Streaming:** Apache Kafka (access log pipeline)
+- **In-Memory Cache:** Custom LRU implementation with stampede guards
+- **Logging:** Winston (structured JSON)
+- **Rate Limiting:** Token Bucket & Sliding Window algorithms via Redis Lua scripts
 
-## Tech Stack
+### Frontend (React Native)
+- **Framework:** React Native & Expo / CLI
+- **State Management:** Zustand
+- **Navigation:** React Navigation v7
+- **API Client:** Axios
+- **Theme:** Custom Slate & Sky Blue Dark Theme
 
-- **Runtime**: Node.js + Express
-- **Cache/State**: Redis (rate limiting, risk scores, hard blocks)
-- **Streaming**: Apache Kafka (access log pipeline)
-- **In-Memory Cache**: Custom LRU implementation
-- **Logging**: Winston (structured JSON)
-- **Infrastructure**: Docker + Docker Compose
+---
 
-## Features
+## 🛡️ Key Features
 
-### Rate Limiting
+### Backend Risk Engine & Adaptive Limits
+- **Real-Time Analysis:** A Kafka consumer reads every access log instantly.
+- **Behavioral Scoring:** Scores IPs based on login failure rates, user-agent switching, endpoint scatter (probing), request spikes, and block rates.
+- **Adaptive Control:** Automatically throttles users into 4 tiers: `Normal`, `Suspicious`, `High Risk`, and `Critical` (Hard Blocked).
 
-- **Token Bucket** algorithm for burst control
-- **Sliding Window** algorithm for accurate per-minute limits
-- Both use Lua scripts in Redis for atomic, race-condition-free operations
-- Separate tighter limits on the login endpoint
+### Frontend Command Center & Attacker Studio
+- **System Dashboard:** View LRU Cache stats, Redis health, and gateway uptime.
+- **Risk Monitor:** Check live IP block statuses and manually unblock users.
+- **Interactive Attacker Studio:** Manually spoof IPs, rotate User-Agents, and launch "Flood" or "Brute Force" attacks directly from the UI to watch the backend mitigation react in real-time.
 
-### Risk Engine
+---
 
-- Kafka consumer reads every access log in real time
-- Scores each IP based on: login failure rate, user-agent switching,
-  endpoint scatter, request spikes, and block rate
-- Scores persist in Redis and accumulate over time
-- Automatic decay for good behaviour
-
-### Adaptive Control
-
-Four risk tiers with automatic limit adjustment:
-
-| Score  | Tier       | Limits               | Extra          |
-| ------ | ---------- | -------------------- | -------------- |
-| 0–30   | Normal     | 60 req/min, burst 20 | None           |
-| 31–60  | Suspicious | 30 req/min, burst 10 | +200ms delay   |
-| 61–80  | High risk  | 10 req/min, burst 5  | +1s delay      |
-| 81–100 | Critical   | Hard blocked         | 403 for 10 min |
-
-### LRU Cache
-
-- In-process cache reduces Redis reads by ~90% for hot keys
-- Custom stampede protection prevents thundering herd on cache expiry
-- 500 client capacity, 3s TTL for risk scores
-
-## Getting Started
+## 🚀 Getting Started
 
 ### Prerequisites
+- **Node.js:** v18+
+- **Docker & Docker Compose** (for Redis & Kafka)
+- **React Native Environment** (Xcode / Android Studio)
 
-- Node.js v18+
-- Docker + Docker Compose
-
-### Setup
+### 1. Start the Backend Infrastructure
 
 ```bash
-# Clone the repo
-git clone https://github.com/yourusername/abuse-aware-gateway
-cd abuse-aware-gateway/backend
+cd backend
 
-# Install dependencies and start infrastructure
-npm run setup
+# Install dependencies
+npm install
+
+# Start Redis and Kafka via Docker
+docker-compose up -d
 
 # Copy environment variables
 cp .env.example .env
 
-# Start the gateway
+# Start the Node.js API Gateway
 npm run dev
 ```
 
-### Run the replay simulation
+### 2. Start the Frontend App
 
-Open a second terminal while the gateway is running:
+Open a new terminal window.
 
 ```bash
-npm run replay
+cd frontend
+
+# Install dependencies
+npm install
+
+# Run on iOS Simulator (Mac only)
+npm run ios
+
+# Run on Android Emulator
+npm run android
 ```
 
-This simulates three concurrent clients:
+---
 
-- **Normal user** — browses at realistic speed, score stays at 0
-- **Attacker** — brute-forces login endpoint, score escalates to 100, gets hard blocked
-- **Scanner** — rotates user agents and hits many endpoints, flagged as suspicious
+## 🧪 Testing the Defenses
 
-## API Endpoints
+To see the system in action:
+1. Log into the mobile app using standard credentials (e.g., `alice` / `password123`).
+2. Navigate to the **Interactive Attacker Studio**.
+3. Select an endpoint (like `POST /api/auth/login`).
+4. Click **LAUNCH FLOOD**.
+5. Watch the **Live Target Perspective** gauge. You will see the backend detect the automated/malicious behavior, rapidly escalate the IP's Risk Score to 100, and immediately intercept further requests with `429 Too Many Requests` or `403 Forbidden` responses.
 
-### Product API (protected)
+---
 
-GET /api/products List all products
-GET /api/products/:id Get single product
-POST /api/auth/login Login (strict rate limit)
-GET /api/cart View cart
-POST /api/cart Add to cart
+## 📂 Project Structure
 
-### Internal / Diagnostics
-
-GET /health Server + Redis health check
-GET /internal/cache-stats LRU cache hit rate and stats
-GET /internal/risk/:ip Risk profile for an IP
-GET /internal/block/:ip Check if IP is hard blocked
-DELETE /internal/block/:ip Manually unblock an IP
-
-## Response Headers
-
-Every API response includes:
-X-RateLimit-Limit: 60
-X-RateLimit-Remaining: 47
-X-RateLimit-Window: 60s
-X-Risk-Score: 0
-X-Risk-Tier: normal
-
-## Project Structure
-
-src/
-├── config/ Redis, Kafka, Winston logger config
-├── middleware/ Express middleware chain
-│ ├── extractClient.js IP + API key extraction
-│ ├── riskCheck.js Risk score reading + hard block
-│ ├── tokenBucket.js Burst rate limiting (Lua)
-│ ├── slidingWindow.js Window rate limiting (Lua)
-│ └── requestLogger.js Kafka access log publisher
-├── riskEngine/ Kafka consumer + scoring logic
-│ ├── consumer.js Batches messages by IP
-│ ├── scorer.js Computes risk score signals
-│ └── adaptiveLimits.js Score → limit tier mapping
-├── cache/ LRU cache with stampede guard
-├── kafka/ Kafka producer
-├── routes/ Fake Product API endpoints
-└── replay/ Traffic simulation script
+```text
+abuse-aware-gateway/
+├── backend/                  # Node.js API Gateway
+│   ├── src/
+│   │   ├── cache/            # LRU cache implementation
+│   │   ├── config/           # Redis & Kafka configurations
+│   │   ├── middleware/       # Rate limiters & Kafka request loggers
+│   │   ├── riskEngine/       # Kafka consumer and scoring algorithms
+│   │   └── routes/           # Protected API endpoints
+│   └── docker-compose.yml    # Infrastructure
+└── frontend/                 # React Native Dashboard
+    ├── src/
+    │   ├── api/              # Axios API clients
+    │   ├── navigation/       # AppNavigator
+    │   ├── screens/          # Dashboard, Attacker Studio, E-Commerce UI
+    │   ├── store/            # Zustand state
+    │   └── theme/            # Color palettes
+    └── App.tsx               # App entry point
+```
